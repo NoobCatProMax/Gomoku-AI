@@ -12,19 +12,20 @@ const getAiClient = () => {
 
 const getReasoningForType = (type: CriticalMoveType): string => {
     switch (type) {
-        case 'win': return "Taking the win!";
-        case 'blockWin': return "Blocking opponent's winning move.";
-        case 'winNext': return "Setting up an unstoppable 4 (Open 4).";
-        case 'blockOpen4': return "Blocking opponent's Live 3 (Dangerous!).";
-        case 'strategicDouble3': return "Creating a Double-3 attack.";
-        case 'blockDouble3': return "Preventing opponent's Double-3 setup.";
+        case 'win': return "Winning Move!";
+        case 'blockWin': return "Blocking opponent's win.";
+        case 'winNext': return "Creating unstoppable 4.";
+        case 'blockOpen4': return "Blocking opponent's Open 4.";
+        case 'blockDouble4': return "Blocking dangerous Double 4!";
+        case 'block43': return "Blocking opponent's 4-3 threat.";
+        case 'blockDouble3': return "Preventing Double 3 attack.";
+        case 'strategicDouble3': return "Attacking with Double 3.";
         default: return "Strategic move.";
     }
 };
 
 export const getBestMove = async (board: BoardState, currentPlayer: Player): Promise<AIResponse | null> => {
     // 1. Fast Path: Check for critical moves (Win, Block, Tactics) locally
-    // This logic is now advanced enough to handle Open 4s and Double 3s instantly.
     const critical = findCriticalMove(board, currentPlayer);
     if (critical) {
         return {
@@ -64,14 +65,14 @@ export const getBestMove = async (board: BoardState, currentPlayer: Player): Pro
       1 represents Black.
       2 represents White.
       
-      The local tactical engine has already checked for immediate wins and blocks.
+      The local tactical engine has already checked for immediate wins, Open 4s, and dangerous Double 3s/4s.
       Your job is positional play:
-      1. Expand your territory.
-      2. Create 'Live 2' or 'Live 3' shapes that can grow.
-      3. Block opponent's developing lines before they become dangerous.
+      1. Expand your territory towards the center or existing stones.
+      2. Create 'Live 2' shapes (two stones with space) that can become Live 3.
+      3. Block opponent's potential lines early.
       
       Provide your move coordinates (row index 0-14, column index 0-14).
-      Also provide a very short reason for your move (max 10 words).
+      Also provide a very short reason for your move (max 5 words).
     `;
 
     try {
@@ -85,7 +86,7 @@ export const getBestMove = async (board: BoardState, currentPlayer: Player): Pro
                     properties: {
                         row: { type: Type.INTEGER, description: "Row index (0-14)" },
                         col: { type: Type.INTEGER, description: "Column index (0-14)" },
-                        reasoning: { type: Type.STRING, description: "Short strategic reasoning" },
+                        reasoning: { type: Type.STRING, description: "Very short reasoning" },
                     },
                     required: ["row", "col", "reasoning"],
                 }

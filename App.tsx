@@ -3,10 +3,11 @@ import { BoardState, Player, Move } from './types';
 import { createEmptyBoard, isValidMove, checkWinner, checkDraw } from './services/gameLogic';
 import { getBestMove } from './services/geminiService';
 import Board from './components/Board';
-import { RotateCcw, User, Bot, Trophy, BrainCircuit, AlertCircle } from 'lucide-react';
+import { RotateCcw, User, Bot, Trophy, BrainCircuit } from 'lucide-react';
 
 const App: React.FC = () => {
   const [gameMode, setGameMode] = useState<'PvP' | 'PvAI'>('PvAI');
+  const [userColor, setUserColor] = useState<Player>('black');
   const [board, setBoard] = useState<BoardState>(createEmptyBoard());
   const [currentPlayer, setCurrentPlayer] = useState<Player>('black');
   const [winner, setWinner] = useState<Player | 'draw' | null>(null);
@@ -16,12 +17,15 @@ const App: React.FC = () => {
   const [aiReasoning, setAiReasoning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // AI plays the opposite color of the user
+  const aiColor = userColor === 'black' ? 'white' : 'black';
+
   // Ref to prevent double-firing effects in strict mode or race conditions
   const gameInProgress = useRef(true);
 
   const resetGame = useCallback(() => {
     setBoard(createEmptyBoard());
-    setCurrentPlayer('black');
+    setCurrentPlayer('black'); // Black always moves first in Gomoku
     setWinner(null);
     setWinningLine(null);
     setLastMove(null);
@@ -32,6 +36,11 @@ const App: React.FC = () => {
 
   const handleModeChange = (mode: 'PvP' | 'PvAI') => {
     setGameMode(mode);
+    resetGame();
+  };
+
+  const handleColorChange = (color: Player) => {
+    setUserColor(color);
     resetGame();
   };
 
@@ -66,28 +75,33 @@ const App: React.FC = () => {
 
   const handleCellClick = useCallback((row: number, col: number) => {
     if (winner || isAiThinking) return;
+    
+    // In PvAI, only allow move if it's user's turn
+    if (gameMode === 'PvAI' && currentPlayer !== userColor) return;
+    
     if (!isValidMove(board, row, col)) return;
 
+    // Clear reasoning when user moves to make it feel like a new turn
+    setAiReasoning(null);
     makeMove(row, col);
-  }, [board, winner, isAiThinking, makeMove]);
+  }, [board, winner, isAiThinking, makeMove, gameMode, currentPlayer, userColor]);
 
   // AI Turn Effect
   useEffect(() => {
     const runAiTurn = async () => {
-      if (gameMode === 'PvAI' && currentPlayer === 'white' && !winner && gameInProgress.current) {
+      // Check if it is AI's turn: PvAI mode AND current player is the AI's color
+      if (gameMode === 'PvAI' && currentPlayer === aiColor && !winner && gameInProgress.current) {
         setIsAiThinking(true);
         try {
-          const aiMove = await getBestMove(board, 'white');
+          // Pass aiColor so the AI knows who it is playing as
+          const aiMove = await getBestMove(board, aiColor);
           
           if (aiMove) {
-            // Artificial delay for better UX if API is too fast (rare, but feels better)
-            // And checks if the game is still going (user hasn't reset)
             if (gameInProgress.current) {
                setAiReasoning(aiMove.reasoning);
                if (isValidMove(board, aiMove.row, aiMove.col)) {
                    makeMove(aiMove.row, aiMove.col);
                } else {
-                   // Fallback: Find first empty spot if AI hallucinates (should utilize robust fallback in prod)
                    setError("AI suggested an invalid move. Please reset or try again.");
                }
             }
@@ -104,7 +118,7 @@ const App: React.FC = () => {
 
     runAiTurn();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPlayer, gameMode, winner]); // Only trigger when player changes to white
+  }, [currentPlayer, gameMode, winner, aiColor]);
 
   return (
     <div className="min-h-screen bg-stone-100 flex flex-col items-center py-2 px-2 font-sans text-stone-800">
@@ -127,23 +141,36 @@ const App: React.FC = () => {
       <div className="w-full max-w-[800px] flex gap-2 mb-2 items-stretch">
         
         {/* Status Card */}
-        <div className="bg-white px-4 py-2 rounded-lg shadow-sm border border-stone-200 flex-1 flex items-center justify-between">
-           <div className="flex items-center gap-4">
+        <div className="bg-white px-4 py-2 rounded-lg shadow-sm border border-stone-200 flex-1 flex items-center justify-between min-h-[50px]">
+           <div className="flex items-center gap-3 flex-1 min-w-0">
               {winner ? (
-                  <div className="flex items-center gap-2 text-amber-600">
+                  <div className="flex items-center gap-2 text-amber-600 whitespace-nowrap">
                      <Trophy className="w-5 h-5" />
                      <span className="font-bold text-sm sm:text-base">
                         {winner === 'draw' ? "Draw!" : `${winner === 'black' ? 'Black' : 'White'} Wins!`}
                      </span>
                   </div>
               ) : (
-                  <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-3 w-full overflow-hidden">
+                      {/* Current Player Indicator */}
+                      <div className="flex items-center gap-2 whitespace-nowrap flex-shrink-0">
                           <div className={`w-3 h-3 rounded-full border ${currentPlayer === 'black' ? 'bg-black border-black' : 'bg-white border-stone-300'}`}></div>
-                          <span className="text-sm font-semibold capitalize">{currentPlayer}</span>
-                          {isAiThinking && (
-                             <span className="ml-2 text-xs text-amber-600 flex items-center gap-1 animate-pulse">
-                               <BrainCircuit size={12} /> Thinking...
+                          <span className="text-sm font-semibold capitalize hidden sm:inline">{currentPlayer}</span>
+                      </div>
+
+                      {/* AI Status / Reasoning Area */}
+                      <div className="flex items-center gap-2 text-xs text-stone-600 border-l pl-3 ml-1 border-stone-200 overflow-hidden">
+                          {isAiThinking ? (
+                            <span className="flex items-center gap-1 text-amber-600 animate-pulse font-medium">
+                               <BrainCircuit size={14} /> Thinking...
+                            </span>
+                          ) : aiReasoning && gameMode === 'PvAI' ? (
+                            <span className="flex items-center gap-1 text-amber-700 truncate font-medium" title={aiReasoning}>
+                               <BrainCircuit size={14} className="flex-shrink-0" /> {aiReasoning}
+                            </span>
+                          ) : (
+                             <span className="text-stone-400 italic truncate">
+                                {gameMode === 'PvAI' && currentPlayer === userColor ? "Your turn" : "Waiting..."}
                              </span>
                           )}
                       </div>
@@ -151,7 +178,28 @@ const App: React.FC = () => {
               )}
            </div>
 
-           <div className="flex items-center gap-2">
+           <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                {/* Color Picker (Only PvAI) */}
+                {gameMode === 'PvAI' && !winner && (
+                    <div className="flex bg-stone-100 rounded p-0.5 mr-2 items-center hidden sm:flex">
+                         <span className="text-[10px] text-stone-400 px-1 uppercase font-bold tracking-wider select-none">You</span>
+                         <button 
+                            onClick={() => handleColorChange('black')}
+                            className={`w-6 h-6 flex items-center justify-center rounded transition-all ${userColor === 'black' ? 'bg-white shadow ring-1 ring-black/5' : 'opacity-40 hover:opacity-100'}`}
+                            title="Play as Black (Goes First)"
+                         >
+                            <div className="w-3 h-3 rounded-full bg-black border border-black"></div>
+                         </button>
+                         <button 
+                            onClick={() => handleColorChange('white')}
+                            className={`w-6 h-6 flex items-center justify-center rounded transition-all ${userColor === 'white' ? 'bg-white shadow ring-1 ring-black/5' : 'opacity-40 hover:opacity-100'}`}
+                            title="Play as White (Goes Second)"
+                         >
+                            <div className="w-3 h-3 rounded-full bg-white border border-stone-300"></div>
+                         </button>
+                    </div>
+                )}
+
                 {/* Mode Switcher - Mini */}
                 <div className="flex bg-stone-100 rounded p-0.5">
                     <button
@@ -180,13 +228,6 @@ const App: React.FC = () => {
            </div>
         </div>
       </div>
-
-      {/* AI Reasoning Display (Overlay or compact) */}
-      {aiReasoning && gameMode === 'PvAI' && !winner && (
-        <div className="w-full max-w-[800px] mb-2 text-xs text-amber-800 text-center px-2 truncate">
-            <span className="font-bold">Gemini:</span> {aiReasoning}
-        </div>
-      )}
 
       {/* Game Board Container - Grows to fill space */}
       <div className="w-full flex justify-center flex-1 items-center overflow-hidden">
