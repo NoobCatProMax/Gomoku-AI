@@ -11,58 +11,36 @@ interface CellProps {
   disabled: boolean;
 }
 
-const Cell: React.FC<CellProps> = ({ row, col, value, isLastMove, isWinningCell, onClick, disabled }) => {
-  
-  // Determine grid line visibility based on position
-  const isTop = row === 0;
-  const isBottom = row === 14;
-  const isLeft = col === 0;
-  const isRight = col === 14;
-
-  // Center dot positions (standard Gomoku board points)
-  const isStarPoint = 
-    (row === 3 && col === 3) || (row === 3 && col === 11) ||
-    (row === 7 && col === 7) ||
-    (row === 11 && col === 3) || (row === 11 && col === 11);
-
+const Cell: React.FC<CellProps> = ({ value, isLastMove, isWinningCell, onClick, disabled }) => {
   return (
     <div 
       className="relative flex items-center justify-center w-full h-full cursor-pointer select-none"
       onClick={!disabled ? onClick : undefined}
       style={{ aspectRatio: '1/1' }}
     >
-      {/* Grid Lines - Using absolute divs to create the intersection look perfectly */}
-      {/* Horizontal Line */}
-      <div className={`absolute bg-stone-800 h-[1px] w-full ${isLeft ? 'left-1/2 w-1/2' : ''} ${isRight ? 'right-1/2 w-1/2' : ''} z-0`} />
-      {/* Vertical Line */}
-      <div className={`absolute bg-stone-800 w-[1px] h-full ${isTop ? 'top-1/2 h-1/2' : ''} ${isBottom ? 'bottom-1/2 h-1/2' : ''} z-0`} />
-
-      {/* Star Point Dot */}
-      {isStarPoint && (
-        <div className="absolute w-[15%] h-[15%] bg-stone-800 rounded-full z-0" />
-      )}
+      {/* Note: Grid lines and star points are now rendered in the parent Board component via SVG for better quality */}
 
       {/* Stone */}
       {value && (
         <div 
           className={`
-            relative z-10 w-[90%] h-[90%] rounded-full shadow-md transition-all duration-300 transform scale-100
+            relative z-10 w-[88%] h-[88%] rounded-full shadow-[2px_2px_4px_rgba(0,0,0,0.4)] transition-all duration-300 transform scale-100
             ${value === 'black' 
-              ? 'bg-gradient-to-br from-gray-800 to-black ring-1 ring-black/20' 
-              : 'bg-gradient-to-br from-white to-gray-200 ring-1 ring-black/10'
+              ? 'bg-gradient-to-br from-gray-800 to-black ring-0' 
+              : 'bg-gradient-to-br from-white to-gray-200 ring-1 ring-black/5'
             }
-            ${isLastMove ? 'ring-2 ring-red-500 ring-offset-1' : ''}
-            ${isWinningCell ? 'animate-pulse ring-4 ring-green-500 ring-offset-2' : ''}
+            ${isLastMove ? 'ring-2 ring-red-500 ring-offset-0' : ''}
+            ${isWinningCell ? 'animate-pulse ring-4 ring-green-500 ring-offset-1' : ''}
           `}
         >
           {/* Shiny reflection for realism */}
-          <div className={`absolute top-[15%] left-[15%] w-[25%] h-[25%] rounded-full bg-white opacity-${value === 'black' ? '20' : '60'}`} />
+          <div className={`absolute top-[15%] left-[15%] w-[25%] h-[25%] rounded-full bg-white opacity-${value === 'black' ? '20' : '70'}`} />
         </div>
       )}
       
-      {/* Hover effect for empty cells */}
+      {/* Hover effect for empty cells - shows ghost stone */}
       {!value && !disabled && (
-        <div className="absolute z-20 w-[40%] h-[40%] rounded-full bg-black/20 opacity-0 hover:opacity-100 transition-opacity" />
+        <div className="absolute z-20 w-[60%] h-[60%] rounded-full bg-black/10 opacity-0 hover:opacity-100 transition-opacity duration-200" />
       )}
     </div>
   );

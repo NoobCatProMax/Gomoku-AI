@@ -3,7 +3,7 @@ import { BoardState, Player, Move } from './types';
 import { createEmptyBoard, isValidMove, checkWinner, checkDraw } from './services/gameLogic';
 import { getBestMove } from './services/geminiService';
 import Board from './components/Board';
-import { RotateCcw, User, Bot, Trophy, BrainCircuit } from 'lucide-react';
+import { RotateCcw, User, Bot, Trophy, BrainCircuit, Flag } from 'lucide-react';
 
 const App: React.FC = () => {
   const [gameMode, setGameMode] = useState<'PvP' | 'PvAI'>('PvAI');
@@ -16,6 +16,9 @@ const App: React.FC = () => {
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [aiReasoning, setAiReasoning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  
+  // Statistics State
+  const [stats, setStats] = useState({ wins: 0, losses: 0, draws: 0 });
 
   // AI plays the opposite color of the user
   const aiColor = userColor === 'black' ? 'white' : 'black';
@@ -36,6 +39,7 @@ const App: React.FC = () => {
 
   const handleModeChange = (mode: 'PvP' | 'PvAI') => {
     setGameMode(mode);
+    setStats({ wins: 0, losses: 0, draws: 0 }); // Reset stats on mode change
     resetGame();
   };
 
@@ -44,6 +48,46 @@ const App: React.FC = () => {
     resetGame();
   };
 
+  const finishGame = useCallback((result: Player | 'draw') => {
+    setWinner(result);
+    gameInProgress.current = false;
+
+    // Update Stats
+    setStats(prev => {
+        if (result === 'draw') return { ...prev, draws: prev.draws + 1 };
+        
+        // In PvP, we just count Black wins vs White wins conceptually, 
+        // but for simplicity in the UI we map it to Player 1 (Black) vs Player 2 (White) logic 
+        // or just generic "Wins/Losses" from the perspective of the current session user (Black start).
+        // For PvAI, it's clear.
+        if (gameMode === 'PvAI') {
+            if (result === userColor) return { ...prev, wins: prev.wins + 1 };
+            else return { ...prev, losses: prev.losses + 1 };
+        } else {
+            // PvP stats are less meaningful without persistent profiles, 
+            // but we can track "Black Wins" as wins and "White Wins" as losses for the session context if desired.
+            // Let's just track "Games Played" effectively via the UI counters.
+            // For now, let's treat Black winning as a "Win" for stats purposes if we must, or just track count.
+            // Better: Just increment based on who won. 
+            // But the UI shows "Wins / Losses". Let's assume User is "Black" by default in PvP for stats view.
+            return result === 'black' ? { ...prev, wins: prev.wins + 1 } : { ...prev, losses: prev.losses + 1 };
+        }
+    });
+  }, [gameMode, userColor]);
+
+  const handleResign = useCallback(() => {
+    if (winner || !gameInProgress.current) return;
+    
+    // The player who clicks surrender loses. 
+    // In PvAI, user surrenders -> AI wins.
+    // In PvP, current player surrenders -> opponent wins.
+    
+    const resigningPlayer = gameMode === 'PvAI' ? userColor : currentPlayer;
+    const winningPlayer = resigningPlayer === 'black' ? 'white' : 'black';
+    
+    finishGame(winningPlayer);
+  }, [winner, gameMode, userColor, currentPlayer, finishGame]);
+
   const makeMove = useCallback((row: number, col: number) => {
     if (winner || !gameInProgress.current) return;
     
@@ -51,17 +95,13 @@ const App: React.FC = () => {
       const newBoard = prev.map(r => [...r]);
       newBoard[row][col] = currentPlayer;
       
-      // Check win condition immediately after state update calculation would be cleaner
-      // but we need the new board for logic.
       const { winner: newWinner, line } = checkWinner(newBoard, { row, col }, currentPlayer);
       
       if (newWinner) {
-        setWinner(newWinner);
         setWinningLine(line);
-        gameInProgress.current = false;
+        finishGame(newWinner);
       } else if (checkDraw(newBoard)) {
-        setWinner('draw');
-        gameInProgress.current = false;
+        finishGame('draw');
       } else {
         setCurrentPlayer(prevPlayer => prevPlayer === 'black' ? 'white' : 'black');
       }
@@ -71,7 +111,7 @@ const App: React.FC = () => {
     
     setLastMove({ row, col });
     setError(null);
-  }, [currentPlayer, winner]);
+  }, [currentPlayer, winner, finishGame]);
 
   const handleCellClick = useCallback((row: number, col: number) => {
     if (winner || isAiThinking) return;
@@ -106,7 +146,9 @@ const App: React.FC = () => {
                }
             }
           } else {
-             setError("AI failed to respond. Please check API key or connection.");
+             // If API fails (rare with the fix), do nothing or retry? 
+             // Just showing error is safer.
+             setError("AI failed to respond.");
           }
         } catch (e) {
            setError("Something went wrong with the AI.");
@@ -124,17 +166,38 @@ const App: React.FC = () => {
     <div className="min-h-screen bg-stone-100 flex flex-col items-center py-2 px-2 font-sans text-stone-800">
       
       {/* Compact Header */}
-      <header className="mb-2 text-center flex items-center gap-3">
-        <div className="flex items-center gap-2">
-            <BrainCircuit className="w-6 h-6 text-amber-600" />
-            <h1 className="text-xl font-bold tracking-tight text-stone-800">
-            Zen Gomoku
-            </h1>
+      <header className="mb-2 text-center flex items-center justify-between w-full max-w-[800px]">
+        <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+                <BrainCircuit className="w-6 h-6 text-amber-600" />
+                <h1 className="text-xl font-bold tracking-tight text-stone-800 hidden sm:block">
+                Zen Gomoku
+                </h1>
+            </div>
+            <div className="text-stone-400 text-sm">|</div>
+            <p className="text-stone-500 text-xs font-medium">
+            {gameMode === 'PvAI' ? "vs Gemini AI" : "PvP Local"}
+            </p>
         </div>
-        <div className="text-stone-400 text-sm">|</div>
-        <p className="text-stone-500 text-xs">
-          {gameMode === 'PvAI' ? "vs Gemini AI" : "PvP Local"}
-        </p>
+        
+        {/* Scoreboard */}
+        <div className="flex items-center gap-3 text-xs sm:text-sm font-medium text-stone-600 bg-white px-3 py-1 rounded-full shadow-sm border border-stone-200">
+            <div className="flex items-center gap-1">
+                <span className="text-green-600 font-bold">{stats.wins}</span> Wins
+            </div>
+            <div className="w-px h-3 bg-stone-300"></div>
+            <div className="flex items-center gap-1">
+                <span className="text-red-500 font-bold">{stats.losses}</span> Losses
+            </div>
+            {stats.draws > 0 && (
+                <>
+                    <div className="w-px h-3 bg-stone-300"></div>
+                    <div className="flex items-center gap-1">
+                        <span className="text-stone-500 font-bold">{stats.draws}</span> Draws
+                    </div>
+                </>
+            )}
+        </div>
       </header>
 
       {/* Compact Controls & Status Bar */}
@@ -144,10 +207,10 @@ const App: React.FC = () => {
         <div className="bg-white px-4 py-2 rounded-lg shadow-sm border border-stone-200 flex-1 flex items-center justify-between min-h-[50px]">
            <div className="flex items-center gap-3 flex-1 min-w-0">
               {winner ? (
-                  <div className="flex items-center gap-2 text-amber-600 whitespace-nowrap">
+                  <div className="flex items-center gap-2 text-amber-600 whitespace-nowrap animate-fade-in">
                      <Trophy className="w-5 h-5" />
                      <span className="font-bold text-sm sm:text-base">
-                        {winner === 'draw' ? "Draw!" : `${winner === 'black' ? 'Black' : 'White'} Wins!`}
+                        {winner === 'draw' ? "Game Drawn!" : `${winner === 'black' ? 'Black' : 'White'} Wins!`}
                      </span>
                   </div>
               ) : (
@@ -180,8 +243,8 @@ const App: React.FC = () => {
 
            <div className="flex items-center gap-2 flex-shrink-0 ml-2">
                 {/* Color Picker (Only PvAI) */}
-                {gameMode === 'PvAI' && !winner && (
-                    <div className="flex bg-stone-100 rounded p-0.5 mr-2 items-center hidden sm:flex">
+                {gameMode === 'PvAI' && (
+                    <div className="flex bg-stone-100 rounded p-0.5 mr-2 items-center">
                          <span className="text-[10px] text-stone-400 px-1 uppercase font-bold tracking-wider select-none">You</span>
                          <button 
                             onClick={() => handleColorChange('black')}
@@ -217,6 +280,17 @@ const App: React.FC = () => {
                         <User size={16} />
                     </button>
                 </div>
+
+                {/* Action Buttons */}
+                {!winner && (
+                    <button 
+                        onClick={handleResign}
+                        className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-600 transition-colors border border-transparent hover:border-red-200"
+                        title="Surrender"
+                    >
+                        <Flag size={16} />
+                    </button>
+                )}
 
                 <button 
                     onClick={resetGame}

@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { BoardState, Player, AIResponse } from "../types";
 import { findCriticalMove, CriticalMoveType } from "./gameLogic";
 
@@ -35,72 +35,66 @@ export const getBestMove = async (board: BoardState, currentPlayer: Player): Pro
         };
     }
 
-    // 2. Slow Path: Ask Gemini for strategic moves in neutral positions
+    // 2. Slow Path: Ask Gemini for strategic moves
     const ai = getAiClient();
     if (!ai) return null;
 
-    // Convert board to a simplified numeric format for the prompt
-    // 0 = empty, 1 = black, 2 = white
-    const numericBoard = board.map(row => 
+    // Create a visual text representation of the board which is token-efficient
+    // X = Black, O = White, . = Empty
+    const boardStr = board.map(row => 
         row.map(cell => {
-            if (cell === 'black') return 1;
-            if (cell === 'white') return 2;
-            return 0;
-        })
-    );
+            if (cell === 'black') return 'X';
+            if (cell === 'white') return 'O';
+            return '.';
+        }).join('')
+    ).join('\n');
 
-    const playerNum = currentPlayer === 'black' ? 1 : 2;
-    const opponentNum = currentPlayer === 'black' ? 2 : 1;
+    const playerSymbol = currentPlayer === 'black' ? 'X' : 'O';
+    const opponentSymbol = currentPlayer === 'black' ? 'O' : 'X';
 
     const prompt = `
-      You are a Grandmaster Gomoku (Five-in-a-Row) AI. 
-      Board Size: 15x15.
-      Current Board State (JSON array of arrays): 
-      ${JSON.stringify(numericBoard)}
-      
-      You are playing as Player ${playerNum} (${currentPlayer}).
-      Opponent is Player ${opponentNum}.
-      
-      0 represents an empty cell.
-      1 represents Black.
-      2 represents White.
-      
-      The local tactical engine has already checked for immediate wins, Open 4s, and dangerous Double 3s/4s.
-      Your job is positional play:
-      1. Expand your territory towards the center or existing stones.
-      2. Create 'Live 2' shapes (two stones with space) that can become Live 3.
-      3. Block opponent's potential lines early.
-      
-      Provide your move coordinates (row index 0-14, column index 0-14).
-      Also provide a very short reason for your move (max 5 words).
-    `;
+You are a Grandmaster Gomoku (Five-in-a-Row) AI. 
+Board Size: 15x15.
+Current Board (X=Black, O=White, .=Empty):
+${boardStr}
+
+You are playing as '${playerSymbol}'. Opponent is '${opponentSymbol}'.
+Objective: Connect 5 stones in a row, column, or diagonal.
+
+Task: Analyze the board and provide the coordinates for your next best move.
+Prioritize:
+1. Expanding your own potential lines (Open 3s).
+2. Blocking opponent's potential growth.
+3. Controlling the center.
+
+Respond with valid JSON only: { "row": number, "col": number, "reasoning": "string" }.
+Row/Col are 0-indexed (0-14). Reasoning max 5 words.
+`;
 
     try {
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
             contents: prompt,
             config: {
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: Type.OBJECT,
-                    properties: {
-                        row: { type: Type.INTEGER, description: "Row index (0-14)" },
-                        col: { type: Type.INTEGER, description: "Column index (0-14)" },
-                        reasoning: { type: Type.STRING, description: "Very short reasoning" },
-                    },
-                    required: ["row", "col", "reasoning"],
-                }
+                responseMimeType: "application/json"
             }
         });
 
         const text = response.text;
         if (!text) return null;
 
-        const result = JSON.parse(text) as AIResponse;
+        // Clean up potential markdown formatting
+        const cleanText = text.replace(/```json|```/g, '').trim();
+        const result = JSON.parse(cleanText) as AIResponse;
         
-        // Basic client-side validation
+        // Client-side validation
+        if (result.row < 0 || result.row >= 15 || result.col < 0 || result.col >= 15) {
+             console.warn("AI returned out-of-bounds move.");
+             return null;
+        }
         if (board[result.row][result.col] !== null) {
-             console.warn("AI attempted invalid move.");
+             console.warn("AI attempted move on occupied cell.");
+             return null;
         }
 
         return result;

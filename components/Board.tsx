@@ -22,20 +22,68 @@ const Board: React.FC<BoardProps> = ({ board, lastMove, winningLine, onCellClick
     return lastMove?.row === r && lastMove?.col === c;
   };
 
+  // SVG Grid generation logic
+  // Coordinate system: 0 to 1500. 
+  // Each cell is 100 units. 
+  // Lines are at centers: 50, 150, 250 ... 1450.
+  const gridSize = BOARD_SIZE * 100;
+  const lines = [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    const pos = 50 + i * 100;
+    // Horizontal line
+    lines.push(
+        <line key={`h-${i}`} x1="50" y1={pos} x2={gridSize - 50} y2={pos} stroke="#44403c" strokeWidth="2" />
+    );
+    // Vertical line
+    lines.push(
+        <line key={`v-${i}`} x1={pos} y1="50" x2={pos} y2={gridSize - 50} stroke="#44403c" strokeWidth="2" />
+    );
+  }
+
+  // Star points (Hoshi) at 3,3; 3,11; 7,7; 11,3; 11,11 (indices)
+  // Coordinates: index * 100 + 50
+  const starPoints = [
+      {r: 3, c: 3}, {r: 3, c: 11},
+      {r: 7, c: 7},
+      {r: 11, c: 3}, {r: 11, c: 11}
+  ].map((p, i) => (
+      <circle 
+        key={`star-${i}`} 
+        cx={50 + p.c * 100} 
+        cy={50 + p.r * 100} 
+        r="8" 
+        fill="#44403c" 
+      />
+  ));
+
   return (
     <div className="relative flex flex-col items-center justify-center">
         {/* Main Board Body */}
-        <div className="wood-texture p-1 sm:p-3 rounded shadow-2xl border-b-[6px] border-r-[6px] border-[#704828] relative select-none">
+        <div className="wood-texture p-2 sm:p-3 rounded shadow-2xl border-b-[6px] border-r-[6px] border-[#704828] relative select-none">
             
-            {/* Inner border for detail */}
-            <div className="border border-amber-900/20">
+            {/* Inner container for Grid + Cells */}
+            <div 
+                className="relative mx-auto"
+                style={{ 
+                    width: 'min(92vw, calc(100vh - 220px))',
+                    maxWidth: '1200px',
+                    aspectRatio: '1/1',
+                }}
+            >
+                {/* 1. SVG Grid Layer (Behind stones) */}
+                <svg 
+                    viewBox={`0 0 ${gridSize} ${gridSize}`} 
+                    className="absolute top-0 left-0 w-full h-full z-0 pointer-events-none"
+                >
+                    {lines}
+                    {starPoints}
+                </svg>
+
+                {/* 2. Cell Grid Layer (Stones & Interaction) */}
                 <div 
-                    className="grid gap-0 mx-auto"
+                    className="grid w-full h-full relative z-10"
                     style={{ 
-                        gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))`,
-                        width: 'min(92vw, calc(100vh - 220px))',
-                        maxWidth: '1200px',
-                        aspectRatio: '1/1',
+                        gridTemplateColumns: `repeat(${BOARD_SIZE}, 1fr)`,
                     }}
                 >
                     {board.map((row, rowIndex) => (
