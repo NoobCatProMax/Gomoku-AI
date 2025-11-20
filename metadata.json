@@ -1,0 +1,5 @@
+{
+  "name": "Gomoku AI",
+  "description": "A beautiful, minimalist Gomoku (Five-in-a-Row) game featuring a smart AI opponent powered by Gemini 2.5 Flash. Challenge the AI or play locally with a friend.",
+  "requestFramePermissions": []
+}
